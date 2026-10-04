@@ -1,8 +1,11 @@
 import importlib.util
+import io
 import sys
 import tempfile
+import time
 import types
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
@@ -89,6 +92,74 @@ class TestRipperVobDir(unittest.TestCase):
         )
         return cfg
 
+    def test_run_streams_and_returns_output(self):
+        terminal = io.StringIO()
+        with redirect_stdout(terminal):
+            output = self.ripper.run(
+                [
+                    sys.executable,
+                    "-c",
+                    "print('erste Zeile'); print('zweite Zeile')",
+                ]
+            )
+
+        self.assertIn("erste Zeile\nzweite Zeile\n", terminal.getvalue())
+        self.assertEqual(output, "erste Zeile\nzweite Zeile\n")
+
+    def test_parse_titles_ignores_localized_messages(self):
+        info = """\
+MSG:1005,0,1,"MakeMKV gestartet","%1 gestartet","MakeMKV"
+MSG:5011,0,0,"Die Aufgabe wurde erfolgreich abgeschlossen","Die Aufgabe wurde erfolgreich abgeschlossen"
+TCOUNT:1
+TINFO:0,9,0,"1:42:53"
+TINFO:0,26,0,"1-13"
+SINFO:0,3,1,6203,"Untertitel"
+"""
+
+        self.assertEqual(
+            self.ripper.parse_titles(info),
+            [
+                {
+                    "title_id": 0,
+                    "duration": "1:42:53",
+                    "minutes": 102,
+                    "chapters": "1-13",
+                }
+            ],
+        )
+
+    def test_complete_info_requires_success_count_and_every_title(self):
+        incomplete = """\
+MSG:5011,0,0,"Die Aufgabe wurde erfolgreich abgeschlossen"
+TCOUNT:2
+TINFO:0,9,0,"1:42:53"
+"""
+        complete = incomplete + 'TINFO:1,9,0,"0:02:21"\n'
+
+        self.assertFalse(self.ripper.makemkv_info_is_complete(incomplete))
+        self.assertTrue(self.ripper.makemkv_info_is_complete(complete))
+
+    def test_run_recovers_when_complete_info_process_does_not_exit(self):
+        script = """\
+import time
+print('MSG:5011,0,0,"done"', flush=True)
+print('TCOUNT:1', flush=True)
+print('TINFO:0,9,0,"1:42:53"', flush=True)
+time.sleep(30)
+"""
+        terminal = io.StringIO()
+        started = time.monotonic()
+        with redirect_stdout(terminal):
+            output = self.ripper.run(
+                [sys.executable, "-c", script],
+                completion_check=self.ripper.makemkv_info_is_complete,
+                completion_idle_timeout=0.05,
+            )
+
+        self.assertLess(time.monotonic() - started, 2)
+        self.assertTrue(self.ripper.makemkv_info_is_complete(output))
+        self.assertIn("festhängenden Prozess", terminal.getvalue())
+
     def test_rejects_iso_and_vob_dir(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             base = Path(tmpdir)
@@ -138,7 +209,7 @@ class TestRipperVobDir(unittest.TestCase):
             info_text = 'TINFO:0,9,0,"0:42:00"\n'
             recorded = []
 
-            def fake_run(cmd):
+            def fake_run(cmd, **_kwargs):
                 recorded.append(cmd)
                 if cmd[3] == "info":
                     return info_text
@@ -172,6 +243,49 @@ class TestRipperVobDir(unittest.TestCase):
             movie_out = base / "raw" / "dvd" / "Filme" / "Movie.mkv"
             self.assertTrue(movie_out.exists())
 
+    def test_iso_uses_iso_target(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            base = Path(tmpdir)
+            cfg = self.write_config(base)
+            iso_path = base / "movie.iso"
+            iso_path.write_bytes(b"fake iso")
+            recorded = []
+
+            def fake_run(cmd, **_kwargs):
+                recorded.append(cmd)
+                if cmd[3] == "info":
+                    return 'TINFO:0,9,0,"0:42:00"\n'
+                if cmd[3] == "mkv":
+                    out_dir = Path(cmd[-1])
+                    out_dir.mkdir(parents=True, exist_ok=True)
+                    (out_dir / "title_t00.mkv").write_bytes(b"fake")
+                return ""
+
+            argv = [
+                "ripper.py",
+                "--movie-name",
+                "Movie",
+                "--iso",
+                str(iso_path),
+                "--config",
+                str(cfg),
+            ]
+
+            with mock.patch.object(self.ripper.sys, "argv", argv):
+                with mock.patch.object(self.ripper, "run", side_effect=fake_run):
+                    with mock.patch.object(
+                        self.ripper, "mqtt_test_connection", return_value=False
+                    ):
+                        with mock.patch.object(self.ripper, "mqtt_publish"):
+                            with mock.patch.object(self.ripper.time, "sleep"):
+                                self.ripper.main()
+
+            self.assertEqual(recorded[0][4], f"iso:{iso_path}")
+            self.assertEqual(recorded[1][4], f"iso:{iso_path}")
+            self.assertTrue(
+                (base / "raw" / "dvd" / "Filme" / "Movie.mkv").exists()
+            )
+
     def test_interlaced_flag_sets_payload(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             base = Path(tmpdir)
@@ -183,7 +297,7 @@ class TestRipperVobDir(unittest.TestCase):
             info_text = 'TINFO:0,9,0,"0:42:00"\n'
             payloads = []
 
-            def fake_run(cmd):
+            def fake_run(cmd, **_kwargs):
                 if cmd[3] == "info":
                     return info_text
                 if cmd[3] == "mkv":
@@ -242,7 +356,7 @@ class TestRipperVobDir(unittest.TestCase):
             ripped_titles = []
             mkv_outdirs = []
 
-            def fake_run(cmd):
+            def fake_run(cmd, **_kwargs):
                 if cmd[3] == "info":
                     return info_text
                 if cmd[3] == "mkv":
@@ -318,7 +432,7 @@ class TestRipperVobDir(unittest.TestCase):
             ripped_titles = []
             payloads = []
 
-            def fake_run(cmd):
+            def fake_run(cmd, **_kwargs):
                 if cmd[3] == "info":
                     return info_text
                 if cmd[3] == "mkv":

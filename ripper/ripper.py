@@ -9,10 +9,12 @@ DVD-Ripper für MakeMKV (CLI) + MQTT-Trigger
 
 import argparse
 import json
+import queue
 import re
 import socket
 import subprocess
 import sys
+import threading
 import time
 import fcntl
 import secrets
@@ -83,9 +85,86 @@ def load_config(path: Path) -> dict:
 # =====================
 
 
-def run(cmd):
-    print("▶", " ".join(cmd))
-    return subprocess.run(cmd, check=True, capture_output=True, text=True).stdout
+def run(cmd, *, completion_check=None, completion_idle_timeout=None):
+    """Run a command while showing and retaining its combined output.
+
+    MakeMKV disc analysis can take several minutes.  Hiding its output with
+    ``capture_output=True`` makes a healthy scan look as if the ripper has
+    frozen.  Robot mode is line-oriented, so tee the output to the terminal
+    while collecting it for the TINFO parser.  Some MakeMKV versions fail to
+    exit after emitting complete DVD metadata; an optional completion check
+    lets callers recover after a period without further output.
+    """
+    print("▶", " ".join(cmd), flush=True)
+    process = subprocess.Popen(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1,
+    )
+
+    output = []
+    assert process.stdout is not None
+    lines = queue.Queue()
+
+    def read_output():
+        with process.stdout:
+            for line in process.stdout:
+                lines.put(line)
+        lines.put(None)
+
+    reader = threading.Thread(target=read_output, daemon=True)
+    reader.start()
+    last_output = time.monotonic()
+    completed_hang = False
+    termination_deadline = None
+    queue_timeout = min(1, completion_idle_timeout or 1)
+
+    while True:
+        try:
+            line = lines.get(timeout=queue_timeout)
+        except queue.Empty:
+            now = time.monotonic()
+            if (
+                not completed_hang
+                and completion_check is not None
+                and completion_idle_timeout is not None
+                and now - last_output >= completion_idle_timeout
+                and completion_check("".join(output))
+            ):
+                print(
+                    "⚠ MakeMKV hat vollständige Daten geliefert, beendet sich aber "
+                    "nicht; beende den festhängenden Prozess.",
+                    flush=True,
+                )
+                completed_hang = True
+                termination_deadline = now + 5
+                if process.poll() is None:
+                    process.terminate()
+            elif (
+                completed_hang
+                and termination_deadline is not None
+                and now >= termination_deadline
+                and process.poll() is None
+            ):
+                process.kill()
+            continue
+
+        if line is None:
+            break
+        output.append(line)
+        print(line, end="", flush=True)
+        last_output = time.monotonic()
+
+    returncode = process.wait()
+    reader.join()
+    combined_output = "".join(output)
+    if returncode and not completed_hang:
+        raise subprocess.CalledProcessError(
+            returncode, cmd, output=combined_output
+        )
+    return combined_output
 
 
 class FileLock:
@@ -114,6 +193,22 @@ class FileLock:
 # TINFO-Zeilen sehen z.B. so aus:
 # TINFO:0,9,0,"0:43:31"
 TINFO_RE = re.compile(r'^TINFO:(?P<title>\d+),(?P<key>\d+),\d+,"(?P<value>.*)"$')
+TCOUNT_RE = re.compile(r"^TCOUNT:(?P<count>\d+)\s*$", re.MULTILINE)
+TINFO_TITLE_RE = re.compile(r"^TINFO:(?P<title>\d+),", re.MULTILINE)
+
+
+def makemkv_info_is_complete(output: str) -> bool:
+    """Return whether robot output contains successful metadata for all titles."""
+    if not re.search(r"^MSG:5011,", output, re.MULTILINE):
+        return False
+
+    count_match = TCOUNT_RE.search(output)
+    if not count_match:
+        return False
+
+    expected = int(count_match.group("count"))
+    titles = {int(match.group("title")) for match in TINFO_TITLE_RE.finditer(output)}
+    return len(titles) >= expected
 
 
 def parse_duration_to_minutes(dur: str) -> int:
@@ -405,7 +500,7 @@ def main():
             iso_path = Path(args.iso).expanduser()
             if not iso_path.is_file():
                 ap.error(f"ISO-Datei nicht gefunden: {iso_path}")
-            disc_target = f"file:{iso_path}"
+            disc_target = f"iso:{iso_path}"
             source_label = iso_path
         else:
             vob_path = Path(args.vob_dir).expanduser()
@@ -452,7 +547,11 @@ def main():
     payload_files = []
 
     print(f"📀 Analyzing source via {source_label}…")
-    info_text = run(["makemkvcon", "--noscan", "-r", "info", disc_target])
+    info_text = run(
+        ["makemkvcon", "--noscan", "-r", "info", disc_target],
+        completion_check=makemkv_info_is_complete,
+        completion_idle_timeout=10,
+    )
     info_file.write_text(info_text)
 
     titles = parse_titles(info_text)
