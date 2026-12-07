@@ -34,9 +34,7 @@ def find_duplicate_filenames(
             key = Path(filename).stem if use_stem else filename
             files_by_name[key].append(root_path / filename)
 
-    return {
-        name: paths for name, paths in files_by_name.items() if len(paths) > 1
-    }
+    return {name: paths for name, paths in files_by_name.items() if len(paths) > 1}
 
 
 def main() -> None:

@@ -482,7 +482,9 @@ def on_connect(client, userdata, flags, reason_code, properties=None):
             "failed to subscribe to %s (result=%s, mid=%s)", MQTT_TOPIC, result, mid
         )
         return
-    logging.info("MQTT connected; subscription requested for %s (mid=%s)", MQTT_TOPIC, mid)
+    logging.info(
+        "MQTT connected; subscription requested for %s (mid=%s)", MQTT_TOPIC, mid
+    )
 
 
 def on_subscribe(client, userdata, mid, reason_codes, properties=None):

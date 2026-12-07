@@ -163,8 +163,12 @@ def main() -> int:
     if movie_subpath.is_absolute():
         raise RuntimeError("MOVIE_SUBPATH must be relative")
 
-    series_dst_base = Path(getenv("SERIES_DST_BASE", "/media/Serien")).expanduser().resolve()
-    movie_dst_base = Path(getenv("MOVIE_DST_BASE", "/media/Filme")).expanduser().resolve()
+    series_dst_base = (
+        Path(getenv("SERIES_DST_BASE", "/media/Serien")).expanduser().resolve()
+    )
+    movie_dst_base = (
+        Path(getenv("MOVIE_DST_BASE", "/media/Filme")).expanduser().resolve()
+    )
 
     source_roots = collect_source_roots(src_base, source_type_default)
 
@@ -251,7 +255,9 @@ def main() -> int:
 
     print("")
     print(f"cutoff_utc={cutoff.isoformat()}")
-    print(f"series_recent={len(series_recent)} movie_recent={len(movie_recent)} scanned={scanned}")
+    print(
+        f"series_recent={len(series_recent)} movie_recent={len(movie_recent)} scanned={scanned}"
+    )
     print(
         f"ok={ok} missing={missing} deleted_ok={deleted_ok} delete_failed={delete_failed}"
     )

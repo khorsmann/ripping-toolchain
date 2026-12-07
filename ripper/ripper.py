@@ -161,9 +161,7 @@ def run(cmd, *, completion_check=None, completion_idle_timeout=None):
     reader.join()
     combined_output = "".join(output)
     if returncode and not completed_hang:
-        raise subprocess.CalledProcessError(
-            returncode, cmd, output=combined_output
-        )
+        raise subprocess.CalledProcessError(returncode, cmd, output=combined_output)
     return combined_output
 
 
@@ -305,7 +303,9 @@ def single_created_mkv(outdir: Path) -> Path:
     return mkvs[0]
 
 
-def rip_title_to_output(disc_target: str, tid: int, tmp_dir: Path, out_file: Path) -> bool:
+def rip_title_to_output(
+    disc_target: str, tid: int, tmp_dir: Path, out_file: Path
+) -> bool:
     """
     Rippt genau einen Titel in ein isoliertes Temp-Verzeichnis und verschiebt
     die dort erzeugte MKV auf den finalen Dateinamen.

@@ -302,9 +302,7 @@ time.sleep(30)
 
             self.assertEqual(recorded[0][4], f"iso:{iso_path}")
             self.assertEqual(recorded[1][4], f"iso:{iso_path}")
-            self.assertTrue(
-                (base / "raw" / "dvd" / "Filme" / "Movie.mkv").exists()
-            )
+            self.assertTrue((base / "raw" / "dvd" / "Filme" / "Movie.mkv").exists())
 
     def test_interlaced_flag_sets_payload(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -494,8 +492,12 @@ time.sleep(30)
                                 self.ripper.main()
 
             self.assertEqual(ripped_titles, [2])
-            self.assertEqual((outdir / "DEFIANCE-S03E07.mkv").read_bytes(), b"existing-7")
-            self.assertEqual((outdir / "DEFIANCE-S03E08.mkv").read_bytes(), b"existing-8")
+            self.assertEqual(
+                (outdir / "DEFIANCE-S03E07.mkv").read_bytes(), b"existing-7"
+            )
+            self.assertEqual(
+                (outdir / "DEFIANCE-S03E08.mkv").read_bytes(), b"existing-8"
+            )
             self.assertEqual((outdir / "DEFIANCE-S03E09.mkv").read_bytes(), b"title-2")
             self.assertEqual(len(payloads), 1)
             self.assertEqual(
