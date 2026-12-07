@@ -43,6 +43,7 @@ def install_fake_paho():
             pass
 
     client_mod.CallbackAPIVersion = CallbackAPIVersion
+    client_mod.MQTT_ERR_SUCCESS = 0
     client_mod.Client = Client
     mqtt_pkg.client = client_mod
     paho_mod.mqtt = mqtt_pkg

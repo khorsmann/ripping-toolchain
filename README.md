@@ -77,6 +77,7 @@ transcode_mqtt (FFmpeg) <--- MQTT subscription
 - **FFmpeg** mit VAAPI-Unterstützung und Zugriff auf die GPU (`/dev/dri/renderD128`).
 - Schreibrechte für `/var/lock` (für `vaapi.lock`) und das konfigurierte Zielspeicherverzeichnis.
 - Optionale Logrotation für `/var/log/transcode-mqtt.log`, falls der Dienst via Systemd-Unit betrieben wird.
+- `transcode-rescan.timer` gleicht alle sechs Stunden Raw- und Zielbestand ab und stellt fehlende Jobs erneut per bestätigtem QoS-1-Publish zu. So werden auch Ereignisse nachgeholt, die während eines MQTT- oder Ripper-Ausfalls verloren gingen.
 
 
 ## Betriebshinweise

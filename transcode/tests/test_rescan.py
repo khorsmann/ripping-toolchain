@@ -17,6 +17,12 @@ def load_rescan_module():
 
 
 class DummyClient:
+    def loop_start(self):
+        return None
+
+    def loop_stop(self):
+        return None
+
     def disconnect(self):
         return None
 

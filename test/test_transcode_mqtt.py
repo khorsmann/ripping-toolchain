@@ -154,6 +154,27 @@ class TestTranscodeHelpers(unittest.TestCase):
     def test_audio_mode_default_copy(self):
         self.assertEqual(self.transcode.AUDIO_MODE, "auto")
 
+    def test_on_connect_subscribes_after_every_connection(self):
+        client = mock.Mock()
+        client.subscribe.return_value = (self.transcode.mqtt.MQTT_ERR_SUCCESS, 42)
+
+        self.transcode.on_connect(client, None, None, 0)
+        self.transcode.on_connect(client, None, None, 0)
+
+        self.assertEqual(client.subscribe.call_count, 2)
+        client.subscribe.assert_called_with(self.transcode.MQTT_TOPIC, qos=1)
+
+    def test_on_connect_does_not_subscribe_after_rejection(self):
+        client = mock.Mock()
+        self.transcode.on_connect(client, None, None, 5)
+        client.subscribe.assert_not_called()
+
+    def test_on_subscribe_logs_broker_rejection(self):
+        rejected = mock.Mock(is_failure=True)
+        with self.assertLogs(level="ERROR") as captured:
+            self.transcode.on_subscribe(None, None, 42, [rejected])
+        self.assertIn("subscription rejected", captured.output[0])
+
     def test_resolve_ffmpeg_bin_prefers_env(self):
         transcode = self.transcode
         with tempfile.TemporaryDirectory() as tmpdir:

@@ -199,8 +199,11 @@ def mqtt_publish(client: mqtt.Client | None, topic: str, payload: dict, dry_run:
         return
     if client is None:
         raise RuntimeError("mqtt client is required when dry-run is disabled")
-    client.publish(topic, msg, qos=1, retain=False)
-    logging.info("published job to %s: %s", topic, msg)
+    message = client.publish(topic, msg, qos=1, retain=False)
+    message.wait_for_publish(timeout=10)
+    if not message.is_published():
+        raise TimeoutError("broker did not acknowledge the QoS 1 publish")
+    logging.info("published and acknowledged job to %s: %s", topic, msg)
 
 
 def sleep_between_batches(delay_seconds: float, dry_run: bool):
@@ -493,6 +496,7 @@ def main():
     else:
         client = build_mqtt_client()
         connect_mqtt(client)
+        client.loop_start()
 
     for result in scan_results:
         source_root = result["source_root"]
@@ -563,6 +567,7 @@ def main():
 
     if client is not None:
         client.disconnect()
+        client.loop_stop()
     logging.info("done")
 
 

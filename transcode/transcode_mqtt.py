@@ -463,11 +463,43 @@ def connect_mqtt(client: mqtt.Client):
         try:
             logging.info("connecting to MQTT broker…")
             client.connect(MQTT_HOST, MQTT_PORT, 60)
-            logging.info("MQTT connected")
+            logging.info("MQTT TCP connection initiated")
             return
         except OSError as e:
             logging.warning(f"MQTT connect failed: {e}, retrying in 5s")
             time.sleep(5)
+
+
+def on_connect(client, userdata, flags, reason_code, properties=None):
+    """Subscribe after every successful connection, including reconnects."""
+    if getattr(reason_code, "is_failure", False) or reason_code not in (0, None):
+        logging.error("MQTT connection rejected: %s", reason_code)
+        return
+
+    result, mid = client.subscribe(MQTT_TOPIC, qos=1)
+    if result != mqtt.MQTT_ERR_SUCCESS:
+        logging.error(
+            "failed to subscribe to %s (result=%s, mid=%s)", MQTT_TOPIC, result, mid
+        )
+        return
+    logging.info("MQTT connected; subscription requested for %s (mid=%s)", MQTT_TOPIC, mid)
+
+
+def on_subscribe(client, userdata, mid, reason_codes, properties=None):
+    failures = [code for code in reason_codes if getattr(code, "is_failure", False)]
+    if failures:
+        logging.error("MQTT subscription rejected (mid=%s): %s", mid, failures)
+    else:
+        logging.info("MQTT subscription acknowledged (mid=%s): %s", mid, reason_codes)
+
+
+def on_disconnect(client, userdata, *args):
+    # Callback API v1 passes rc; v2 passes disconnect_flags, reason_code, properties.
+    reason_code = args[0] if len(args) == 1 else args[-2]
+    if getattr(reason_code, "is_failure", False) or reason_code not in (0, None):
+        logging.warning("MQTT disconnected unexpectedly: %s; reconnecting", reason_code)
+    else:
+        logging.info("MQTT disconnected")
 
 
 def build_mqtt_client() -> mqtt.Client:
@@ -1231,15 +1263,17 @@ def main():
         job_queue = queue.Queue()
         logging.info("using in-memory queue backend")
     client.user_data_set(job_queue)
+    client.on_connect = on_connect
+    client.on_disconnect = on_disconnect
     client.on_message = on_message
+    client.on_subscribe = on_subscribe
+    client.reconnect_delay_set(min_delay=1, max_delay=30)
 
     worker = threading.Thread(target=worker_loop, args=(client, job_queue), daemon=True)
     worker.start()
 
     connect_mqtt(client)
-
-    client.subscribe(MQTT_TOPIC, qos=1)
-    logging.info("waiting for rip events…")
+    logging.info("waiting for rip events on %s…", MQTT_TOPIC)
 
     client.loop_forever()
 

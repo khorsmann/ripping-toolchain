@@ -1,0 +1,14 @@
+# /etc/systemd/system/transcode-rescan.timer
+[Unit]
+Description=Periodically reconcile missing media transcodes
+
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=6h
+RandomizedDelaySec=2min
+Persistent=true
+Unit=transcode-rescan.service
+
+[Install]
+WantedBy=timers.target
+

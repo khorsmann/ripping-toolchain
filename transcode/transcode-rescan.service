@@ -1,0 +1,11 @@
+# /etc/systemd/system/transcode-rescan.service
+[Unit]
+Description=Reconcile missing media transcodes
+After=network-online.target transcode-mqtt.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/transcode-mqtt.env
+ExecStart=/usr/local/bin/transcode_rescan.py --env-file /etc/transcode-mqtt.env --batch-size 1 --batch-sleep 0.25
+

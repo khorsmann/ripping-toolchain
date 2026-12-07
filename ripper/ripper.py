@@ -386,30 +386,43 @@ def mqtt_test_connection(mqtt_config: dict, timeout=5) -> bool:
         return False
 
 
-def mqtt_publish(mqtt_config: dict, payload: dict):
+def mqtt_publish(mqtt_config: dict, payload: dict, attempts: int = 3) -> bool:
     """
-    Publish ohne harte Exception – Fehler werden geloggt, nicht geworfen.
+    Publiziert mit QoS 1 und wartet auf die Broker-Bestätigung.
+
+    Der Rip bleibt auch bei einem MQTT-Ausfall erfolgreich; der Fehler wird nach
+    mehreren Versuchen klar gemeldet und kann durch den Rescan nachgeholt werden.
     """
     host = mqtt_config["host"]
     port = mqtt_config["port"]
     topic = mqtt_config["topic"]
 
-    try:
+    for attempt in range(1, attempts + 1):
         client = mqtt_client(mqtt_config)
-
-        client.connect(host, port, 10)
-        client.publish(
-            topic,
-            json.dumps(payload),
-            qos=1,
-            retain=False,
-        )
-        client.disconnect()
-
-        print("📡 MQTT event published")
-
-    except Exception as e:
-        print(f"⚠ MQTT publish failed (ignored): {e}")
+        try:
+            client.connect(host, port, 10)
+            client.loop_start()
+            message = client.publish(
+                topic,
+                json.dumps(payload),
+                qos=1,
+                retain=False,
+            )
+            message.wait_for_publish(timeout=10)
+            if not message.is_published():
+                raise TimeoutError("broker did not acknowledge the QoS 1 publish")
+            print("📡 MQTT event published and acknowledged")
+            return True
+        except Exception as e:
+            print(f"⚠ MQTT publish attempt {attempt}/{attempts} failed: {e}")
+            if attempt < attempts:
+                time.sleep(5)
+        finally:
+            try:
+                client.disconnect()
+            finally:
+                client.loop_stop()
+    return False
 
 
 def parse_optional_bool(value: str | None) -> bool | None:

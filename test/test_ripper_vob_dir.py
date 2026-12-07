@@ -58,6 +58,26 @@ def load_ripper_module():
 
 
 class TestRipperVobDir(unittest.TestCase):
+    def test_mqtt_publish_waits_for_qos_ack(self):
+        ripper = load_ripper_module()
+        message = mock.Mock()
+        message.is_published.return_value = True
+        client = mock.Mock()
+        client.publish.return_value = message
+        config = {
+            "host": "broker",
+            "port": 1883,
+            "topic": "media/rip/done",
+        }
+
+        with mock.patch.object(ripper, "mqtt_client", return_value=client):
+            self.assertTrue(ripper.mqtt_publish(config, {"version": 3}))
+
+        client.loop_start.assert_called_once_with()
+        message.wait_for_publish.assert_called_once_with(timeout=10)
+        client.disconnect.assert_called_once_with()
+        client.loop_stop.assert_called_once_with()
+
     @classmethod
     def setUpClass(cls):
         cls.ripper = load_ripper_module()
