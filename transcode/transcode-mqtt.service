@@ -6,7 +6,8 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-ExecStart=/usr/local/bin/transcode_mqtt.py
+WorkingDirectory=/opt/ripping-toolchain
+ExecStart=uv run --no-sync --offline python transcode/transcode_mqtt.py
 Restart=always
 RestartSec=5
 

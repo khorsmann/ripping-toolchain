@@ -29,7 +29,7 @@ transcode_mqtt (FFmpeg) <--- MQTT subscription
 
 1. **Ripper starten**  
   ```
-  ./ripper/ripper.py \
+  uv run --no-sync ripper/ripper.py \
     --series Dein_toller_Serietitle \
     --season 02 \
     --disc disc07 \
@@ -64,9 +64,7 @@ transcode_mqtt (FFmpeg) <--- MQTT subscription
 ### Gemeinsame Anforderungen
 - Linux-System mit ausreichend Speicherplatz in den Mounts `/media/raw` und `/media/Serien` (oder angepassten Pfaden).
 - Laufender **Mosquitto**-Broker (oder kompatibel) mit Benutzer/Passwort für den Ripper und den Transcode-Dienst.
-- Python ≥ 3.11 inkl. Module:
-  - `paho-mqtt`
-  - `tomllib` (ab 3.11 eingebaut; sonst `tomli`)
+- `uv` und Python ≥ 3.11. Die Python-Abhängigkeiten stehen in `uv.lock`.
 
 ### Ripper-spezifisch
 - **MakeMKV CLI** (`makemkvcon`) inklusive gültiger Lizenz/key.
@@ -82,9 +80,12 @@ transcode_mqtt (FFmpeg) <--- MQTT subscription
 
 ## Betriebshinweise
 
+- Auf dem Ripper-Host im Repo `uv sync --locked --no-dev` ausführen. Die Aufrufe oben starten aus dieser Umgebung.
+- Auf dem Transcode-Host `uv` systemweit bereitstellen (z. B. unter `/usr/local/bin/uv`) und `sudo bash transcode/install.sh` ausführen. Bei der Erstinstallation ohne `/etc/transcode-mqtt.env` zuerst `transcode/etc/transcode-mqtt.env` anhand der Beispieldatei anlegen.
+- Der Installer synchronisiert die Runtime unter `/opt/ripping-toolchain`. Worker und Rescan starten dort mit `uv run --no-sync --offline`. Nach Änderungen an `uv.lock` erneut installieren.
 - Beide Komponenten gehen davon aus, dass `series_path` (Ripper) und `SERIES_SUBPATH` (Transcode) identisch sind. Bei `SRC_BASE` ohne Unterordner werden Serien unter `SRC_BASE/<SERIES_SUBPATH>` erwartet; bei `SRC_BASE` mit `dvd/` bzw. `bluray/` darunter liegt die Struktur unter `SRC_BASE/<source_type>/<SERIES_SUBPATH>`. Filme landen gesammelt unter `MOVIE_DST_BASE`.
 - MQTT-Topics lassen sich über Environment-Variablen anpassen; Standard ist `media/rip/done` für Eingänge und `media/transcode/*` für Statusmeldungen.
-- `rescan.py`-Hilfe anzeigen: `./transcode/rescan.py --help`
+- Im Repo die Rescan-Hilfe mit `uv run --no-sync transcode/rescan.py --help` anzeigen. Auf dem Transcode-Host einen Abgleich mit `sudo systemctl start transcode-rescan.service` auslösen.
 - Für große Rescans: z. B. `RESCAN_BATCH_SIZE=3` und `RESCAN_BATCH_SLEEP=0.25`, damit Broker/Consumer nicht mit zu vielen Nachrichten auf einmal geflutet werden.
 - Für ausfallsichere Queue im Transcode-Dienst: `JOB_QUEUE_BACKEND=sqlite` und einen persistenten Pfad bei `JOB_QUEUE_SQLITE_PATH` setzen.
 - Zum Debuggen von QSV gibt es `misc/qsv-test.sh` (nutzt Jellyfin-FFmpeg, falls vorhanden; sonst System-FFmpeg) und führt kurze Hardware-Encode-Tests für progressiv und Deinterlace aus.
@@ -94,6 +95,6 @@ transcode_mqtt (FFmpeg) <--- MQTT subscription
 
 ## Tests
 
-- Abhängigkeiten installieren/synchronisieren: `uv sync --dev`
-- Alle Tests ausführen: `uv run pytest`
-- Einzelne Testdatei ausführen: `uv run pytest test/test_ripper_vob_dir.py`
+- Abhängigkeiten installieren/synchronisieren: `uv sync --locked --dev`
+- Alle Tests ausführen: `uv run --locked pytest`
+- Einzelne Testdatei ausführen: `uv run --locked pytest test/test_ripper_vob_dir.py`

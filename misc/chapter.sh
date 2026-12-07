@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 
+project_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd) || exit 1
+
 out=chapters.txt
 echo "" > "$out"
 
@@ -13,13 +15,13 @@ for f in *.mkv; do
   printf "CHAPTER%02d=%s\n" "$i" "$ts" >> "$out"
   printf "CHAPTER%02dNAME=%s\n" "$i" "${f%.mkv}" >> "$out"
 
-  ts=$(python3 - <<EOF
+  ts=$(uv run --project "$project_dir" --no-sync --offline python - <<EOF
 import datetime
 t=datetime.timedelta(seconds=float("$dur"))
 h,m,s=str(t).split(':')
 print(f"{int(h):02d}:{int(m):02d}:{float(s):06.3f}")
 EOF
-)
+) || exit 1
   ((i++))
 done
 

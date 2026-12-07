@@ -29,7 +29,7 @@ transcode_mqtt (FFmpeg) <--- MQTT subscription
 
 1. **Start the ripper**  
    ```
-   ./ripper/ripper.py \
+   uv run --no-sync ripper/ripper.py \
      --series Your_cool_series_title \
      --season 02 \
      --disc disc07 \
@@ -63,9 +63,7 @@ transcode_mqtt (FFmpeg) <--- MQTT subscription
 ### Common
 - Linux system with sufficient space at `/media/raw` and `/media/Serien` (or customized paths).
 - Running **Mosquitto** broker (or compatible) with user/password for both the ripper and transcode service.
-- Python >= 3.11 plus modules:
-  - `paho-mqtt`
-  - `tomllib` (built in starting with 3.11; otherwise `tomli`)
+- `uv` and Python >= 3.11. Python dependencies are recorded in `uv.lock`.
 
 ### Ripper-specific
 - **MakeMKV CLI** (`makemkvcon`) with a valid license/key.
@@ -81,6 +79,10 @@ transcode_mqtt (FFmpeg) <--- MQTT subscription
 
 ## Operational Notes
 
+- On the ripper host, run `uv sync --locked --no-dev` from the repository. The command above uses that environment.
+- On the transcode host, install `uv` system-wide (for example at `/usr/local/bin/uv`) and run `sudo bash transcode/install.sh`. For a first install without `/etc/transcode-mqtt.env`, create `transcode/etc/transcode-mqtt.env` from the example first.
+- The installer syncs the runtime under `/opt/ripping-toolchain`. The worker and rescan start there with `uv run --no-sync --offline`. Run the installer again after changes to `uv.lock`.
+- From the repository, run `uv run --no-sync transcode/rescan.py --help` for rescan options. On the transcode host, use `sudo systemctl start transcode-rescan.service` to trigger a rescan.
 - Both components assume `series_path` (ripper) and `SERIES_SUBPATH` (transcode) match. If `SRC_BASE` has no subfolders, series live under `SRC_BASE/<SERIES_SUBPATH>`; if `SRC_BASE` contains `dvd/` or `bluray/`, the layout lives under `SRC_BASE/<source_type>/<SERIES_SUBPATH>`. Movies are exempt and live together under `MOVIE_DST_BASE`.
 - MQTT topics can be adjusted via environment variables; defaults are `media/rip/done` for inputs and `media/transcode/*` for status.
 - For fixing wrong aspect ratios, use `misc/fix-aspect.py` (sets DAR via `mkvpropedit` for explicitly specified files/directories).
@@ -89,6 +91,6 @@ transcode_mqtt (FFmpeg) <--- MQTT subscription
 
 ## Tests
 
-- Install/sync dependencies: `uv sync --dev`
-- Run all tests: `uv run pytest`
-- Run a single test file: `uv run pytest test/test_ripper_vob_dir.py`
+- Install/sync dependencies: `uv sync --locked --dev`
+- Run all tests: `uv run --locked pytest`
+- Run a single test file: `uv run --locked pytest test/test_ripper_vob_dir.py`
